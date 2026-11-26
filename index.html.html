@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="icon.png">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Driver Ledger</title>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--tx:#18202e;--mu:#667085;--pr:#1f6feb;--ok:#12805c;--bad:#c92a2a;--bd:#e3e7ee;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f141b;--card:#1a212b;--tx:#e8edf4;--mu:#98a2b3;--pr:#4c8dff;--ok:#3ecf9a;--bad:#ff7b7b;--bd:#2a3340;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f141b;--card:#1a212b;--tx:#e8edf4;--mu:#98a2b3;--pr:#4c8dff;--ok:#3ecf9a;--bad:#ff7b7b;--bd:#2a3340;color-scheme:dark}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding-bottom:76px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);z-index:5}
+.top h1{font-size:18px;margin:0}.ic{width:40px;height:40px;border-radius:50%;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-size:18px;cursor:pointer}
+.wrap{padding:0 14px 14px;max-width:640px;margin:auto}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+h2{font-size:16px;margin:0 0 10px}label{display:block;font-size:12px;color:var(--mu);margin:8px 0 3px}
+input,select,textarea{width:100%;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit}
+.btn{background:var(--pr);color:#fff;border:0;border-radius:10px;padding:11px 14px;font:inherit;font-weight:600;cursor:pointer;width:100%;margin-top:10px}
+.btn.s{background:var(--bg);color:var(--tx);border:1px solid var(--bd)}.btn.d{background:var(--bad)}.btn.sm{width:auto;padding:6px 10px;margin:0;font-size:13px}
+.row{display:flex;gap:8px}.row>*{flex:1}.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px);z-index:6}
+.nav button{flex:1;background:none;border:0;color:var(--mu);padding:9px 2px;font:inherit;font-size:11px;cursor:pointer}.nav button.on{color:var(--pr);font-weight:700}.nav b{display:block;font-size:19px}
+.stat{text-align:center}.stat small{color:var(--mu);font-size:12px}.stat div{font-size:19px;font-weight:700}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.mu{color:var(--mu);font-size:13px}
+.tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{flex:1;padding:8px;border-radius:9px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font:inherit;cursor:pointer}.tabs .on{background:var(--pr);color:#fff;border-color:var(--pr)}
+.item{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid var(--bd);gap:8px}.item:last-child{border:0}
+.bars{display:flex;align-items:flex-end;gap:6px;height:90px}.bars i{flex:1;background:var(--pr);border-radius:4px 4px 0 0;min-height:2px}
+.toast{position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);left:10px;right:10px;background:var(--tx);color:var(--bg);padding:10px 12px;border-radius:10px;z-index:30;text-align:center}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:20;padding:14px}.ov .card{width:100%;max-width:560px;max-height:90vh;overflow:auto}
+.bill{background:#fff;color:#111;border:1px solid #999;padding:14px;border-radius:8px}.bill table{width:100%;border-collapse:collapse}.bill td{padding:5px 0;border-bottom:1px solid #ddd;font-size:14px}
+@media print{body *{visibility:hidden}.bill,.bill *{visibility:visible}.bill{position:absolute;left:0;top:0;width:100%;border:0}}
+</style></head><body>
+<div id="app"></div><div id="t"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ld=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
+const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}};
+let users=ld('dl_users',{}),sess=ld('dl_sess',null),D=null,view='home',per='day',sel=null,cm=new Date().getMonth(),cy=new Date().getFullYear(),mode='login';
+const today=()=>{const d=new Date();return d.toISOString().slice(0,10).replace(/.*/,()=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'))};
+const n=v=>parseFloat(v)||0,money=v=>'₹'+Math.round(v).toLocaleString('en-IN');
+function toast(m,ms=4000){const e=document.createElement('div');e.className='toast';e.textContent=m;$('#t').appendChild(e);setTimeout(()=>e.remove(),ms)}
+function load(){D=ld('dl_d_'+sess,null)||{trips:[],bills:[],alarms:[],theme:'auto',tone:null,toneName:''};applyTheme();syncNative()}
+function save(){if(!sv('dl_d_'+sess,D))toast('Storage full – custom tone may be too large');syncNative()}
+function applyTheme(){const r=document.documentElement;D&&D.theme!=='auto'?r.setAttribute('data-theme',D.theme):r.removeAttribute('data-theme')}
+function copy(t){try{navigator.clipboard.writeText(t);toast('Copied')}catch(e){toast('Copy not supported')}}
+
+/* ---------- LANGUAGE (English / தமிழ்) ---------- */
+let lang=ld('dl_lang','en');
+const TA={'Login':'உள்நுழை','Sign up':'பதிவு செய்','Full name':'முழு பெயர்','Username type':'பயனர்பெயர் வகை','Auto username':'தானியங்கி பெயர்','My own':'என் சொந்த','Mobile no':'மொபைல் எண்','Mobile number':'மொபைல் எண்','Your username (12 letters & numbers)':'உங்கள் பயனர்பெயர் (12 எழுத்து & எண்)','New':'புதியது','Note it down – you need it to login. It is also shown in Profile.':'இதை குறித்துக்கொள்ளவும் – உள்நுழைய தேவை. சுயவிவரத்திலும் காணலாம்.','Choose your username':'உங்கள் பயனர்பெயரை தேர்வு செய்யவும்','6–20 characters: letters, numbers or underscore (_). Not case-sensitive.':'6–20 எழுத்துகள்: எழுத்து, எண் அல்லது _ . பெரிய/சிறிய எழுத்து வேறுபாடு இல்லை.','Username or mobile number':'பயனர்பெயர் அல்லது மொபைல் எண்','Password':'கடவுச்சொல்','Show':'காட்டு','Copy':'நகலெடு','Create account':'கணக்கை உருவாக்கு',
+'8 or more characters':'8 அல்லது அதற்கு மேற்பட்ட எழுத்துகள்','One uppercase letter (A–Z)':'ஒரு பெரிய எழுத்து (A–Z)','One lowercase letter (a–z)':'ஒரு சிறிய எழுத்து (a–z)','One number (0–9)':'ஒரு எண் (0–9)','One special character (! @ # $ % …)':'ஒரு சிறப்பு குறி (! @ # $ % …)','Account created':'கணக்கு உருவாக்கப்பட்டது','Your username':'உங்கள் பயனர்பெயர்','Note it down. You will need it to login.':'இதை குறித்துக்கொள்ளவும். உள்நுழைய தேவைப்படும்.','Continue':'தொடர்',
+'Home':'முகப்பு','Trip':'பயணம்','Bills':'பில்கள்','Alarms':'அலாரங்கள்','Dashboard':'டாஷ்போர்டு','Add Trip / Expense':'பயணம் / செலவு சேர்','Billing':'பில்லிங்','Alarms & Reminders':'அலாரம் & நினைவூட்டல்','Settings':'அமைப்புகள்','Profile':'சுயவிவரம்',
+'Daily':'தினசரி','Weekly':'வாராந்திர','Monthly':'மாதாந்திர','Yearly':'ஆண்டு','Income':'வருமானம்','Expense':'செலவு','Profit':'லாபம்','Distance':'தூரம்','Expense breakdown':'செலவு விவரம்','diesel':'டீசல்','food':'உணவு','toll':'சுங்கம்','other':'மற்றவை','service':'சர்வீஸ்','Recent trips':'சமீபத்திய பயணங்கள்','No trips yet. Tap ➕ Trip.':'இன்னும் பயணம் இல்லை. ➕ பயணம் தட்டவும்.','Delete':'நீக்கு','Showing:':'காட்டுவது:','Clear':'அழி','Whole year':'முழு ஆண்டு','Total profit:':'மொத்த லாபம்:','· tap a bar to see its profit & expense above · swipe sideways':'· பட்டையை தட்டினால் மேலே லாபம் & செலவு தெரியும் · பக்கவாட்டில் நகர்த்தவும்','Selected: profit':'தேர்வு: லாபம்','· expense':'· செலவு',
+'Date':'தேதி','Starting km':'தொடக்க கி.மீ','Ending km':'முடிவு கி.மீ','Distance:':'தூரம்:','Income (freight / hire) ₹':'வருமானம் (வாடகை) ₹','Expenses':'செலவுகள்','Diesel ₹':'டீசல் ₹','Food ₹':'உணவு ₹','Toll ₹':'சுங்கம் ₹','Others ₹':'மற்றவை ₹','Service / parts (add many)':'சர்வீஸ் / உதிரிபாகம் (பல சேர்க்கலாம்)','+ Add item':'+ பொருள் சேர்','Note':'குறிப்பு','Total expense':'மொத்த செலவு','Save entry':'சேமி','Starting km is filled from your last trip’s ending km. You can change it (for example, after an empty run).':'தொடக்க கி.மீ கடைசி பயணத்தின் முடிவு கி.மீ-யிலிருந்து நிரப்பப்பட்டுள்ளது. மாற்றலாம் (எ.கா. வெறும் வண்டி ஓட்டத்திற்கு பின்).','e.g. Tyre / Oil change':'எ.கா. டயர் / ஆயில் மாற்றம்','Route / client':'வழித்தடம் / வாடிக்கையாளர்',
+'Create bill':'பில் உருவாக்கு','Transport name':'போக்குவரத்து பெயர்','Vehicle no':'வாகன எண்','Owner office':'உரிமையாளர் அலுவலகம்','Bill to':'பில் பெறுபவர்','Client name':'வாடிக்கையாளர் பெயர்','Place':'இடம்','Charge type':'கட்டண வகை','Per km (km × rate)':'கி.மீ வாரி (கி.மீ × விலை)','Fixed amount':'நிலையான தொகை','Total km':'மொத்த கி.மீ','Rate ₹/km':'விலை ₹/கி.மீ','Amount ₹':'தொகை ₹','Bill date':'பில் தேதி','Bill time':'பில் நேரம்','Extra (toll/waiting) ₹':'கூடுதல் (சுங்கம்/காத்திருப்பு) ₹','Description':'விவரம்','Goods / route':'சரக்கு / வழித்தடம்','Generate bill':'பில் உருவாக்கு','Saved bills':'சேமித்த பில்கள்','No bills yet.':'இன்னும் பில் இல்லை.','Print / Save PDF':'அச்சிடு / PDF சேமி','Send PDF to client on WhatsApp':'வாடிக்கையாளருக்கு WhatsApp-ல் PDF அனுப்பு','Download PDF only':'PDF மட்டும் பதிவிறக்கு','Close':'மூடு',
+'⏰ Alarms':'⏰ அலாரங்கள்','🔔 Reminders':'🔔 நினைவூட்டல்கள்','New alarm (wake-up)':'புதிய அலாரம் (எழுப்பு)','New reminder':'புதிய நினைவூட்டல்','Label':'பெயர்','Reminder note':'நினைவூட்டல் குறிப்பு','Time':'நேரம்','Repeat':'மீண்டும்','Every day':'தினமும்','Once':'ஒருமுறை','Add alarm':'அலாரம் சேர்','Add reminder':'நினைவூட்டல் சேர்','Rings loudly with your ringtone until dismissed. Works while the app is open.':'நீங்கள் நிறுத்தும் வரை உங்கள் ரிங்டோனுடன் சத்தமாக ஒலிக்கும். ஆப் திறந்திருக்கும் போது வேலை செய்யும்.','Shows a message with a soft chime. You can snooze 10 minutes. Works while the app is open.':'மென்மையான ஒலியுடன் செய்தி காட்டும். 10 நிமிடம் தள்ளிவைக்கலாம். ஆப் திறந்திருக்கும் போது வேலை செய்யும்.','Your alarms':'உங்கள் அலாரங்கள்','Your reminders':'உங்கள் நினைவூட்டல்கள்','Nothing set.':'எதுவும் அமைக்கப்படவில்லை.','ON':'ஆன்','OFF':'ஆஃப்','Dismiss':'நிறுத்து','Done':'முடிந்தது','Snooze 10 min':'10 நிமிடம் தள்ளிவை','Wake up / Start trip':'எழுந்திரு / பயணம் தொடங்கு','Service due / EMI / Insurance':'சர்வீஸ் / EMI / காப்பீடு','every day':'தினமும்','once':'ஒருமுறை',
+'Language':'மொழி','Theme':'தீம்','Auto':'தானியங்கி','Light':'ஒளி','Dark':'இருள்','Alarm ringtone':'அலாரம் ரிங்டோன்','▶ Test':'▶ சோதனை','Use default':'இயல்புநிலை','Logout':'வெளியேறு','Default beep':'இயல்பு ஒலி','Login details':'உள்நுழைவு விவரம்','Username':'பயனர்பெயர்','Totals':'மொத்தம்','Trips':'பயணங்கள்',
+'Goods':'சரக்கு','Route':'வழித்தடம்','e.g. Rice bags':'எ.கா. அரிசி மூட்டைகள்','e.g. Chennai → Madurai':'எ.கா. சென்னை → மதுரை','Route start (From)':'வழித்தடம் தொடக்கம் (From)','Route end (To)':'வழித்தடம் முடிவு (To)','e.g. Chennai':'எ.கா. சென்னை','e.g. Madurai':'எ.கா. மதுரை','Driver salary ₹':'டிரைவர் சம்பளம் ₹','Driver salary':'டிரைவர் சம்பளம்','Owner name (optional)':'உரிமையாளர் பெயர் (தேவையெனில்)','Client shop name (optional)':'வாடிக்கையாளர் கடை பெயர் (தேவையெனில்)','RTO fine ₹':'RTO அபராதம் ₹','RTO fine':'RTO அபராதம்','Parking ₹':'பார்க்கிங் ₹','parking':'பார்க்கிங்','Parking':'பார்க்கிங்','Diesel':'டீசல்','Food':'உணவு','Toll':'சுங்கம்','Others':'மற்றவை','Expense details':'செலவு விவரங்கள்','Item':'பொருள்','Amount':'தொகை','Total':'மொத்தம்','No expenses.':'செலவு இல்லை.','Bill #':'பில் #','Client':'வாடிக்கையாளர்','No bills on this date.':'இந்த தேதியில் பில் இல்லை.','Copied':'நகலெடுக்கப்பட்டது','Saved ✔':'சேமிக்கப்பட்டது ✔','Wrong username or password':'தவறான பயனர்பெயர் அல்லது கடவுச்சொல்','Enter username and password':'பயனர்பெயர் மற்றும் கடவுச்சொல் உள்ளிடவும்','Ringtone set':'ரிங்டோன் அமைக்கப்பட்டது','Snoozed 10 min':'10 நிமிடம் தள்ளிவைக்கப்பட்டது','Enter client name':'வாடிக்கையாளர் பெயரை உள்ளிடவும்','PDF saved':'PDF சேமிக்கப்பட்டது'};
+const TP=[['Profit – ','லாபம் – '],['Current: ','தற்போது: '],['Service: ','சர்விசு: ']];
+function trText(tn){const p=tn.parentElement;if(!p||p.closest('.bill,script,style'))return;if(tn._o===undefined)tn._o=tn.nodeValue;
+const o=tn._o,m=o.match(/^(\s*)([\s\S]*?)(\s*)$/);let k=m[2],pre='';k=k.replace(/^[✔○] /,x=>{pre=x;return''});let v=null;
+if(lang=='ta'){v=TA[k];if(!v){const q=TP.find(q=>k.startsWith(q[0]));if(q)v=q[1]+k.slice(q[0].length)}}
+const nv=v?m[1]+pre+v+m[3]:o;if(tn.nodeValue!==nv)tn.nodeValue=nv}
+function trTree(r){if(r.nodeType==3)return trText(r);if(r.nodeType!=1)return;const w=document.createTreeWalker(r,NodeFilter.SHOW_TEXT),a=[];let x;while(x=w.nextNode())a.push(x);a.forEach(trText);
+[r,...r.querySelectorAll('[placeholder]')].forEach(e=>{if(!e.hasAttribute('placeholder'))return;if(e._ph===undefined)e._ph=e.getAttribute('placeholder');e.setAttribute('placeholder',(lang=='ta'&&TA[e._ph])||e._ph)})}
+new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(trTree))).observe(document.body,{childList:true,subtree:true});
+function setLang(l){lang=l;sv('dl_lang',l);document.documentElement.lang=l;trTree(document.body)}
+document.documentElement.lang=lang;
+
+/* ---------- AUTH ---------- */
+let su='auto',gen='';
+const genUser=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789';let s;do{s=Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>a[x%a.length]).join('')}while(!/[a-z]/.test(s)||!/\d/.test(s)||users[s]);return s};
+const pwRules=[['8 or more characters',p=>p.length>=8],['One uppercase letter (A–Z)',p=>/[A-Z]/.test(p)],['One lowercase letter (a–z)',p=>/[a-z]/.test(p)],['One number (0–9)',p=>/\d/.test(p)],['One special character (! @ # $ % …)',p=>/[^A-Za-z0-9]/.test(p)]];
+function pwHint(){const el=$('#rules');if(!el)return;const p=$('#pw').value;el.innerHTML=pwRules.map(r=>{const ok=r[1](p);return`<div style="color:var(${ok?'--ok':'--mu'});font-size:13px">${ok?'✔':'○'} ${r[0]}</div>`}).join('')}
+function authView(){const S=mode=='signup';if(S&&su=='auto'&&!gen)gen=genUser();
+$('#app').innerHTML=`<div class="wrap"><div class="top"><h1>🚚 Driver Ledger</h1><button class="btn s sm" onclick="setLang(lang=='ta'?'en':'ta');authView()">${lang=='ta'?'English':'தமிழ்'}</button></div>
+<div class="card"><div class="tabs"><button class="${mode=='login'?'on':''}" onclick="mode='login';authView()">Login</button><button class="${S?'on':''}" onclick="mode='signup';authView()">Sign up</button></div>
+${S?`<label>Full name</label><input id="nm">
+<label>Username type</label><div class="tabs"><button class="${su=='auto'?'on':''}" onclick="su='auto';authView()">Auto username</button><button class="${su=='own'?'on':''}" onclick="su='own';authView()">My own</button><button class="${su=='mob'?'on':''}" onclick="su='mob';authView()">Mobile no</button></div>
+${su=='auto'?`<label>Your username (12 letters &amp; numbers)</label><div class="row" style="align-items:center"><div style="font-size:20px;font-weight:700;letter-spacing:1px;flex:3">${gen}</div><button class="btn s sm" style="flex:none" onclick="gen=genUser();authView()">New</button></div><p class="mu">Note it down – you need it to login. It is also shown in Profile.</p>`:su=='own'?`<label>Choose your username</label><input id="id" autocapitalize="none" autocomplete="off" maxlength="20" placeholder="e.g. ravi_driver07"><p class="mu">6–20 characters: letters, numbers or underscore (_). Not case-sensitive.</p>`:`<label>Mobile number</label><input id="id" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number">`}`
+:`<label>Username or mobile number</label><input id="id" autocomplete="username" autocapitalize="none" placeholder="12-character username or mobile no">`}
+<label>Password</label><div class="row"><input id="pw" type="password" autocomplete="${S?'new-password':'current-password'}" oninput="pwHint()"><button class="btn s sm" onclick="const p=$('#pw');p.type=p.type=='password'?'text':'password'">Show</button><button class="btn s sm" onclick="copy($('#pw').value)">Copy</button></div>
+${S?'<div id="rules" style="margin-top:6px"></div>':''}
+<button class="btn" onclick="submitAuth()">${S?'Create account':'Login'}</button></div></div>`;pwHint()}
+function submitAuth(){const pw=$('#pw').value;let id;
+if(mode=='signup'){id=su=='auto'?gen:$('#id').value.trim();
+if(su=='mob'&&!/^\d{10}$/.test(id))return toast('Enter a valid 10-digit mobile number');
+if(su=='own'){id=id.toLowerCase();if(!/^[a-z0-9_]{6,20}$/.test(id))return toast('Username must be 6–20 letters, numbers or _')}
+const bad=pwRules.find(r=>!r[1](pw));if(bad)return toast('Password needs: '+bad[0].toLowerCase());
+if(users[id])return toast('This username is already taken – choose another or login');
+users[id]={pw,name:$('#nm').value.trim()||'Driver'};sv('dl_users',users);sess=id;sv('dl_sess',id);load();view='home';main();welcome(id)}
+else{id=$('#id').value.trim().toLowerCase();if(!id||!pw)return toast('Enter username and password');
+if(!users[id]||users[id].pw!==pw)return toast('Wrong username or password');sess=id;sv('dl_sess',id);load();view='home';main()}}
+function welcome(id){const o=document.createElement('div');o.className='ov';o.id='wel';o.innerHTML=`<div class="card" style="text-align:center"><div style="font-size:44px">✅</div><h2>Account created</h2><p class="mu">Your username</p><div style="font-size:22px;font-weight:700;letter-spacing:1px;word-break:break-all">${esc(id)}</div><p class="mu">Note it down. You will need it to login.</p><button class="btn" onclick="$('#wel').remove()">Continue</button></div>`;document.body.appendChild(o)}
+function logout(){sess=null;sv('dl_sess',null);D=null;applyTheme();gen='';authView();syncNative()}
+
+/* ---------- MAIN ---------- */
+const NAV=[['home','🏠','Home'],['trip','➕','Trip'],['bills','🧾','Bills'],['alarm','⏰','Alarms']];
+function main(){const t={home:'Dashboard',trip:'Add Trip / Expense',bills:'Billing',alarm:'Alarms & Reminders',settings:'Settings',profile:'Profile'}[view];
+$('#app').innerHTML=`<div class="top"><button class="ic" onclick="go('profile')">👤</button><h1>${t}</h1><button class="ic" onclick="go('settings')">⚙️</button></div><div class="wrap" id="v"></div>
+<div class="nav">${NAV.map(a=>`<button class="${view==a[0]?'on':''}" onclick="go('${a[0]}')"><b>${a[1]}</b>${a[2]}</button>`).join('')}</div>`;
+({home:vHome,trip:vTrip,bills:vBills,alarm:vAlarm,settings:vSet,profile:vProf})[view]()}
+function go(v){view=v;main();scrollTo(0,0)}
+function inPer(dt,p){const d=new Date(dt+'T00:00:00'),now=new Date(),t0=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+if(p=='day')return d.getTime()==t0.getTime();
+if(p=='week'){const s=new Date(t0);s.setDate(s.getDate()-((s.getDay()+6)%7));const e=new Date(s);e.setDate(e.getDate()+7);return d>=s&&d<e}
+if(p=='month')return d.getMonth()==now.getMonth()&&d.getFullYear()==now.getFullYear();return d.getFullYear()==now.getFullYear()}
+const exp=t=>n(t.diesel)+n(t.food)+n(t.toll)+n(t.parking)+n(t.rto)+n(t.salary)+n(t.other)+(t.services||[]).reduce((a,s)=>a+n(s.amt),0);
+function vHome(){const L=sel?D.trips.filter(t=>sel.length>7?t.date==sel:t.date.slice(0,7)==sel):D.trips.filter(t=>inPer(t.date,per));
+const inc=L.reduce((a,t)=>a+n(t.income),0),ex=L.reduce((a,t)=>a+exp(t),0),km=L.reduce((a,t)=>a+Math.max(0,n(t.end)-n(t.start)),0),pr=inc-ex;
+const sm={};L.forEach(t=>(t.services||[]).forEach(s=>{const k=(s.name||'Service').trim();sm[k]=(sm[k]||0)+n(s.amt)}));const svRows=Object.keys(sm).map(k=>`<div class="item" style="padding-left:16px"><span class="mu">↳ ${esc(k)}</span><b class="mu">${money(sm[k])}</b></div>`).join('');
+const cat=['diesel','food','toll','parking','rto','salary','other'].map(k=>[k,L.reduce((a,t)=>a+n(t[k]),0)]);cat.push(['service',L.reduce((a,t)=>a+(t.services||[]).reduce((b,s)=>b+n(s.amt),0),0)]);
+const ym=(y,m)=>y+'-'+String(m+1).padStart(2,'0'),pf=t=>n(t.income)-exp(t),MN=[...Array(12)].map((_,m)=>new Date(2000,m,1).toLocaleDateString('en',{month:'short'}));
+let days;if(cm<0)days=MN.map((l,m)=>[l,D.trips.filter(t=>t.date.slice(0,7)==ym(cy,m)).reduce((a,t)=>a+pf(t),0),ym(cy,m)]);
+else days=[...Array(new Date(cy,cm+1,0).getDate())].map((_,i)=>[String(i+1),D.trips.filter(t=>t.date==ym(cy,cm)+'-'+String(i+1).padStart(2,'0')).reduce((a,t)=>a+pf(t),0),ym(cy,cm)+'-'+String(i+1).padStart(2,'0')]);
+const tot=days.reduce((a,d)=>a+d[1],0),yrs=[...new Set([new Date().getFullYear(),cy,...D.trips.map(t=>+t.date.slice(0,4))])].sort((a,b)=>b-a),sh=v=>Math.abs(v)>=1000?(v/1000).toFixed(1).replace('.0','')+'k':String(Math.round(v));
+const mx=Math.max(1,...days.map(d=>Math.abs(d[1])));
+$('#v').innerHTML=`<div class="tabs">${[['day','Daily'],['week','Weekly'],['month','Monthly'],['year','Yearly']].map(p=>`<button class="${!sel&&per==p[0]?'on':''}" onclick="per='${p[0]}';sel=null;vHome()">${p[1]}</button>`).join('')}</div>
+<div class="card g2"><div class="stat"><small>Income</small><div class="ok">${money(inc)}</div></div><div class="stat"><small>Expense</small><div class="bad">${money(ex)}</div></div>
+<div class="stat"><small>Profit</small><div class="${pr>=0?'ok':'bad'}">${money(pr)}</div></div><div class="stat"><small>Distance</small><div>${km} km</div></div></div>
+<div class="card"><h2>Expense breakdown</h2>${cat.map(c=>`<div class="item"><span style="text-transform:capitalize">${c[0]=='rto'?'RTO fine':c[0]=='salary'?'Driver salary':c[0]}</span><b>${money(c[1])}</b></div>`).join('')}${svRows}</div>${sel?detailHTML(L):''}
+<div class="card"><h2>Profit – ${cm<0?'year '+cy:MN[cm]+' '+cy}</h2>
+<div class="row" style="align-items:center"><button class="btn s sm" style="flex:none" onclick="shiftM(-1)">‹</button><select onchange="cm=+this.value;sel=null;vHome()"><option value="-1" ${cm<0?'selected':''}>Whole year</option>${MN.map((l,m)=>`<option value="${m}" ${cm==m?'selected':''}>${l}</option>`).join('')}</select><select onchange="cy=+this.value;sel=null;vHome()">${yrs.map(y=>`<option ${y==cy?'selected':''}>${y}</option>`).join('')}</select><button class="btn s sm" style="flex:none" onclick="shiftM(1)">›</button></div>
+<p class="mu">Total profit: <b class="${tot>=0?'ok':'bad'}">${money(tot)}</b> · tap a bar to see its profit &amp; expense above · swipe sideways</p>${sel?`<p class="mu">Selected: profit <b class="${pr>=0?'ok':'bad'}">${money(pr)}</b> · expense <b class="bad">${money(ex)}</b></p>`:''}
+<div id="pc" style="overflow-x:auto;padding-bottom:6px"><div style="display:flex;gap:6px;min-width:${days.length*(cm<0?52:36)}px">${days.map(d=>`<div onclick="selD('${d[2]}')" style="flex:1;min-width:30px;text-align:center;cursor:pointer;border-radius:6px;${sel==d[2]?'background:var(--bd)':''}"><div style="height:90px;display:flex;align-items:flex-end"><i style="width:100%;height:${Math.max(2,Math.abs(d[1])/mx*100)}%;border-radius:4px 4px 0 0;background:${d[1]<0?'var(--bad)':'var(--pr)'}"></i></div><div class="mu" style="font-size:11px">${d[0]}</div><div class="mu" style="font-size:10px">${d[1]?sh(d[1]):''}</div></div>`).join('')}</div></div></div>
+<div class="card"><h2>Recent trips</h2>${D.trips.length?[...D.trips].reverse().slice(0,8).map(t=>`<div class="item"><div>${esc(t.date)}<div class="mu">${t.from||t.to?esc(t.from||'')+' → '+esc(t.to||'')+' · ':''}${n(t.start)}→${n(t.end)} km · ${esc(t.note||'')}</div></div><div style="text-align:right"><b class="${n(t.income)-exp(t)>=0?'ok':'bad'}">${money(n(t.income)-exp(t))}</b><br><button class="btn s sm" onclick="delTrip('${t.id}')">Delete</button></div></div>`).join(''):'<p class="mu">No trips yet. Tap ➕ Trip.</p>'}</div>`;const pc=$('#pc'),nw=new Date();if(pc&&cm==nw.getMonth()&&cy==nw.getFullYear())pc.scrollLeft=Math.max(0,(nw.getDate()-4)*36)}
+function shiftM(k){if(cm<0)cy+=k;else{cm+=k;if(cm<0){cm=11;cy--}if(cm>11){cm=0;cy++}}sel=null;vHome()}
+function detailHTML(L){const rows=[],lab={diesel:'Diesel',food:'Food',toll:'Toll',parking:'Parking',rto:'RTO fine',salary:'Driver salary',other:'Others'};
+[...L].sort((a,b)=>a.date<b.date?-1:1).forEach(t=>{Object.keys(lab).forEach(k=>{if(n(t[k]))rows.push([t.date,lab[k],n(t[k])])});(t.services||[]).forEach(s=>{if(n(s.amt)||s.name)rows.push([t.date,'Service: '+(s.name||'-'),n(s.amt)])})});
+const tot=rows.reduce((a,r)=>a+r[2],0),bl=D.bills.filter(b=>sel.length>7?b.date==sel:b.date.slice(0,7)==sel);
+const th='style="text-align:left;color:var(--mu);padding:4px 6px 4px 0"',td='style="padding:6px 6px 6px 0;border-top:1px solid var(--bd)"',tr='style="text-align:right;padding:6px 0;border-top:1px solid var(--bd)"',tb=h=>`<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">${h}</table></div>`;
+return `<div class="card"><h2>Expense details</h2>${rows.length?tb(`<tr><th ${th}>Date</th><th ${th}>Item</th><th ${th} align="right">Amount</th></tr>${rows.map(r=>`<tr><td ${td}>${esc(r[0])}</td><td ${td}>${esc(r[1])}</td><td ${tr}>${money(r[2])}</td></tr>`).join('')}<tr><td ${td}></td><td ${td}><b>Total</b></td><td ${tr}><b>${money(tot)}</b></td></tr>`):'<p class="mu">No expenses.</p>'}</div>
+<div class="card"><h2>Bills</h2>${bl.length?tb(`<tr><th ${th}>Bill #</th><th ${th}>Client</th><th ${th}>Date</th><th ${th} align="right">Amount</th></tr>${bl.map(b=>`<tr><td ${td}>${b.no}</td><td ${td}>${esc(b.cl)}</td><td ${td}>${esc(b.date)} ${esc(b.time||'')}</td><td ${tr}>${money(b.total)}</td></tr>`).join('')}`):'<p class="mu">No bills on this date.</p>'}</div>`}
+function selD(k){const p=$('#pc'),x=p?p.scrollLeft:0;sel=sel==k?null:k;vHome();const q=$('#pc');if(q)q.scrollLeft=x}
+function delTrip(id){if(confirm('Delete this entry?')){D.trips=D.trips.filter(t=>t.id!=id);save();vHome()}}
+
+/* ---------- TRIP ---------- */
+let svc=[{name:'',amt:''}];
+const lastEnd=()=>{for(let i=D.trips.length-1;i>=0;i--){if(n(D.trips[i].end))return D.trips[i].end}return''};
+function vTrip(){$('#v').innerHTML=`<div class="card"><label>Date</label><input id="td" type="date" value="${today()}">
+<div class="row"><div><label>Route start (From)</label><input id="trs" placeholder="e.g. Chennai" value="${esc((D.trips[D.trips.length-1]||{}).to||'')}"></div><div><label>Route end (To)</label><input id="tre" placeholder="e.g. Madurai"></div></div>
+<div class="row"><div><label>Starting km</label><input id="ts" type="number" inputmode="decimal" oninput="calc()" placeholder="1239" value="${esc(lastEnd())}"></div><div><label>Ending km</label><input id="te" type="number" inputmode="decimal" oninput="calc()" placeholder="1654"></div></div>
+<p class="mu">${lastEnd()?'Starting km is filled from your last trip’s ending km. You can change it (for example, after an empty run).<br>':''}Distance: <b id="dist">0</b> km</p>
+<label>Income (freight / hire) ₹</label><input id="ti" type="number" inputmode="decimal" oninput="calc()">
+<h2 style="margin-top:14px">Expenses</h2>
+<div class="g2"><div><label>Diesel ₹</label><input id="tdz" type="number" inputmode="decimal" oninput="calc()"></div><div><label>Food ₹</label><input id="tf" type="number" inputmode="decimal" oninput="calc()"></div>
+<div><label>Toll ₹</label><input id="tt" type="number" inputmode="decimal" oninput="calc()"></div><div><label>Parking ₹</label><input id="tpk" type="number" inputmode="decimal" oninput="calc()"></div><div><label>RTO fine ₹</label><input id="trf" type="number" inputmode="decimal" oninput="calc()"></div><div><label>Driver salary ₹</label><input id="tds" type="number" inputmode="decimal" oninput="calc()"></div><div><label>Others ₹</label><input id="to" type="number" inputmode="decimal" oninput="calc()"></div></div>
+<label>Service / parts (add many)</label><div id="svc"></div><button class="btn s sm" style="margin-top:6px" onclick="svc.push({name:'',amt:''});rSvc()">+ Add item</button>
+<label>Note</label><input id="tn" placeholder="Route / client">
+<div class="card" style="margin:12px 0 0"><div class="item"><span>Total expense</span><b id="tx" class="bad">₹0</b></div><div class="item"><span>Profit</span><b id="tp">₹0</b></div></div>
+<button class="btn" onclick="saveTrip()">Save entry</button></div>`;svc=[{name:'',amt:''}];rSvc();calc()}
+function rSvc(){$('#svc').innerHTML=svc.map((s,i)=>`<div class="row" style="margin-bottom:6px"><input placeholder="e.g. Tyre / Oil change" value="${esc(s.name)}" oninput="svc[${i}].name=this.value"><input type="number" inputmode="decimal" placeholder="₹" value="${esc(s.amt)}" style="max-width:90px" oninput="svc[${i}].amt=this.value;calc()"><button class="btn s sm" onclick="svc.splice(${i},1);rSvc();calc()">✕</button></div>`).join('')}
+function calc(){const g=i=>n($('#'+i).value);$('#dist').textContent=Math.max(0,g('te')-g('ts'));
+const e=g('tdz')+g('tf')+g('tt')+g('tpk')+g('trf')+g('tds')+g('to')+svc.reduce((a,s)=>a+n(s.amt),0),p=g('ti')-e;$('#tx').textContent=money(e);$('#tp').textContent=money(p);$('#tp').className=p>=0?'ok':'bad'}
+function saveTrip(){const g=i=>$('#'+i).value;if(n(g('te'))&&n(g('te'))<n(g('ts')))return toast('Ending km must be larger');
+D.trips.push({id:Date.now()+'',date:g('td'),start:g('ts'),end:g('te'),income:g('ti'),diesel:g('tdz'),food:g('tf'),toll:g('tt'),parking:g('tpk'),rto:g('trf'),salary:g('tds'),other:g('to'),from:g('trs'),to:g('tre'),note:g('tn'),services:svc.filter(s=>s.name||s.amt)});save();toast('Saved ✔');go('home')}
+
+/* ---------- BILLS ---------- */
+function vBills(){const P=D.prof||{};$('#v').innerHTML=`<div class="card"><h2>Create bill</h2>
+<label>Transport name</label><input id="b1" value="${esc(P.transport)}"><div class="row"><div><label>Vehicle no</label><input id="b2" value="${esc(P.vehicle)}"></div><div><label>Mobile no</label><input id="b3" inputmode="tel" value="${esc(P.mobile)}"></div></div>
+<label>Owner office</label><input id="b4" value="${esc(P.office)}"><label>Owner name (optional)</label><input id="b5" value="${esc(P.owner)}">
+<h2 style="margin-top:14px">Bill to</h2><label>Client name</label><input id="c1"><label>Client shop name (optional)</label><input id="c4"><div class="row"><div><label>Place</label><input id="c2"></div><div><label>Mobile no</label><input id="c3" inputmode="tel"></div></div>
+<label>Charge type</label><select id="bt" onchange="bt()"><option value="km">Per km (km × rate)</option><option value="amt">Fixed amount</option></select>
+<div id="kmf"><div class="row"><div><label>Total km</label><input id="bk" type="number" inputmode="decimal"></div><div><label>Rate ₹/km</label><input id="br" type="number" inputmode="decimal"></div></div></div>
+<div id="amf" style="display:none"><label>Amount ₹</label><input id="ba" type="number" inputmode="decimal"></div>
+<div class="row"><div><label>Bill date</label><input id="bdt" type="date" value="${today()}"></div><div><label>Bill time</label><input id="btm" type="time" value="${nowHM()}"></div></div>
+<label>Extra (toll/waiting) ₹</label><input id="bx" type="number" inputmode="decimal"><div class="row"><div><label>Goods</label><input id="bg" placeholder="e.g. Rice bags"></div><div><label>Route</label><input id="bro" placeholder="e.g. Chennai → Madurai"></div></div>
+<button class="btn" onclick="mkBill()">Generate bill</button></div>
+<div class="card"><h2>Saved bills</h2>${D.bills.length?[...D.bills].reverse().map(b=>`<div class="item" onclick="showBill('${b.id}')" style="cursor:pointer"><div><b>#${b.no}</b> ${esc(b.cl)}<div class="mu">${b.date} ${b.time||''}</div></div><b>${money(b.total)}</b></div>`).join(''):'<p class="mu">No bills yet.</p>'}</div>`}
+const nowHM=()=>{const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+function bt(){const k=$('#bt').value=='km';$('#kmf').style.display=k?'':'none';$('#amf').style.display=k?'none':''}
+function mkBill(){const g=i=>$('#'+i).value.trim();if(!g('c1'))return toast('Enter client name');const km=$('#bt').value=='km';
+const base=km?n(g('bk'))*n(g('br')):n(g('ba'));if(!base)return toast('Enter km & rate or amount');
+const b={id:Date.now()+'',no:String(D.bills.length+1).padStart(4,'0'),date:g('bdt')||today(),time:g('btm')||nowHM(),tn:g('b1'),vh:g('b2'),tm:g('b3'),of:g('b4'),ow:g('b5'),cl:g('c1'),sh:g('c4'),cp:g('c2'),cm:g('c3'),km:km?n(g('bk')):0,rate:km?n(g('br')):0,base,ex:n(g('bx')),goods:g('bg'),route:g('bro'),total:base+n(g('bx'))};
+D.bills.push(b);D.prof={transport:b.tn,vehicle:b.vh,mobile:b.tm,office:b.of,owner:b.ow};save();showBill(b.id)}
+function showBill(id){const b=D.bills.find(x=>x.id==id);const o=document.createElement('div');o.className='ov';o.id='ovb';
+const txt=`Bill #${b.no} (${b.date})\nFrom: ${b.tn}, Veh ${b.vh}, ${b.tm}\nTo: ${b.cl}, ${b.cp}, ${b.cm}\n${b.km?b.km+' km x '+b.rate+' = ':'Amount: '}${b.base}\nExtra: ${b.ex}\nTOTAL: ${b.total}`;
+o.innerHTML=`<div class="card"><div class="bill"><h2 style="text-align:center;margin:0">${esc(b.tn)||'Transport'}</h2><p style="text-align:center;margin:2px 0 10px;font-size:13px">Vehicle: ${esc(b.vh)} · ${esc(b.tm)}<br>${esc(b.of)}${b.ow?'<br>Owner: '+esc(b.ow):''}</p>
+<table><tr><td>Bill no</td><td><b>#${b.no}</b></td><td>Date / Time</td><td>${b.date} · ${b.time||''}</td></tr></table>
+<p style="margin:10px 0 4px"><b>To:</b> ${esc(b.cl)}${b.sh?'<br>'+esc(b.sh):''}<br>${esc(b.cp)} · ${esc(b.cm)}</p>
+<table>${b.desc?`<tr><td>Description</td><td align="right">${esc(b.desc)}</td></tr>`:''}${b.goods?`<tr><td>Goods</td><td align="right">${esc(b.goods)}</td></tr>`:''}${b.route?`<tr><td>Route</td><td align="right">${esc(b.route)}</td></tr>`:''}${b.km?`<tr><td>Distance</td><td align="right">${b.km} km × ₹${b.rate}</td></tr>`:''}<tr><td>Charges</td><td align="right">${money(b.base)}</td></tr><tr><td>Extra</td><td align="right">${money(b.ex)}</td></tr><tr><td><b>Total</b></td><td align="right"><b>${money(b.total)}</b></td></tr></table></div>
+<button class="btn" onclick="print()">Print / Save PDF</button><button class="btn" style="background:#25d366" onclick="waBill('${b.id}')">Send PDF to client on WhatsApp</button><button class="btn s" onclick="dlBill('${b.id}')">Download PDF only</button><button class="btn s" onclick="$('#ovb').remove();vBills()">Close</button></div>`;document.body.appendChild(o)}
+function mkPdf(b){const W=1240,H=1754,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#111';x.strokeStyle='#999';x.lineWidth=2;const F='"Noto Sans Tamil",Latha,Arial,Helvetica,sans-serif',R=v=>'₹ '+Math.round(v).toLocaleString('en-IN');
+const T=(t,px,py,sz,al,bd)=>{x.font=(bd?'bold ':'')+sz+'px '+F;x.textAlign=al||'left';x.fillText(String(t==null?'':t),px,py)},L=yy=>{x.beginPath();x.moveTo(90,yy);x.lineTo(W-90,yy);x.stroke()};let y=170;
+T(b.tn||'Transport',W/2,y,54,'center',1);y+=60;T('Vehicle: '+b.vh+'   Mobile: '+b.tm,W/2,y,30,'center');y+=44;T(b.of,W/2,y,30,'center');y+=40;if(b.ow){T('Owner: '+b.ow,W/2,y,30,'center');y+=40}L(y);y+=70;
+T('Bill No: #'+b.no,90,y,34,'left',1);T('Date: '+b.date+'   Time: '+(b.time||''),W-90,y,34,'right');y+=80;
+T('Bill To:',90,y,34,'left',1);y+=50;T(b.cl,90,y,36);y+=48;if(b.sh){T(b.sh,90,y,32);y+=46}T([b.cp,b.cm].filter(Boolean).join('  |  '),90,y,32);y+=50;L(y);y+=70;
+const row=(a,v,bd)=>{T(a,90,y,34,'left',bd);T(v,W-90,y,34,'right',bd);y+=62};
+if(b.desc)row('Description',b.desc);if(b.goods)row('Goods',b.goods);if(b.route)row('Route',b.route);if(b.km)row('Distance',b.km+' km × ₹'+b.rate);row('Charges',R(b.base));row('Extra',R(b.ex));L(y-30);y+=10;row('TOTAL',R(b.total),1);y+=60;T('Thank you for your business.',W/2,y,28,'center');
+const u8=Uint8Array.from(atob(c.toDataURL('image/jpeg',.92).split(',')[1]),ch=>ch.charCodeAt(0)),enc=new TextEncoder(),parts=[],offs=[];let len=0;
+const add=d=>{const a=typeof d=='string'?enc.encode(d):d;parts.push(a);len+=a.length};
+const obj=(n,body,st)=>{offs[n]=len;add(n+' 0 obj\n'+body+(st?'\nstream\n':'\nendobj\n'));if(st){add(st);add('\nendstream\nendobj\n')}};
+add('%PDF-1.4\n');obj(1,'<</Type/Catalog/Pages 2 0 R>>');obj(2,'<</Type/Pages/Kids[3 0 R]/Count 1>>');
+obj(3,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</Im0 4 0 R>>>>/Contents 5 0 R>>');
+obj(4,'<</Type/XObject/Subtype/Image/Width '+W+'/Height '+H+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+u8.length+'>>',u8);
+const cs='q 595 0 0 842 0 0 cm /Im0 Do Q';obj(5,'<</Length '+cs.length+'>>',cs);
+const xr=len;add('xref\n0 6\n0000000000 65535 f \n'+[1,2,3,4,5].map(n=>String(offs[n]).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n'+xr+'\n%%EOF');
+const blob=new Blob(parts,{type:'application/pdf'});return{output:()=>blob,save:nm=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nm;a.click()}}}
+function pdfOf(id){const b=D.bills.find(x=>x.id==id);return{b,d:mkPdf(b),name:'Bill-'+b.no+'.pdf'}}
+async function savePdf(p){try{const dl=await claude.use('downloads');if(dl){await dl.save({filename:p.name,data:p.d.output('blob')});return true}}catch(e){if(e&&e.code=='declined')return false}try{p.d.save(p.name);return true}catch(e){return false}}
+async function dlBill(id){const p=pdfOf(id);if(p&&await savePdf(p))toast('PDF saved')}
+async function waBill(id){const p=pdfOf(id);if(!p)return;const b=p.b;let ph=(b.cm||'').replace(/\D/g,'');if(ph.length==10)ph='91'+ph;
+const msg='Hello '+b.cl+', your transport bill #'+b.no+' of Rs. '+Math.round(b.total)+' ('+b.date+' '+(b.time||'')+') from '+b.tn+'. PDF attached.';
+try{const f=new File([p.d.output('blob')],p.name,{type:'application/pdf'});if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],text:msg});toast('Pick WhatsApp → '+b.cl+' ('+b.cm+')',7000);return}}catch(e){if(e&&e.name=='AbortError')return}
+if(!await savePdf(p))return;toast('PDF saved. Opening WhatsApp to '+b.cm+' – tap 📎 and attach the PDF',8000);
+setTimeout(()=>{if(!window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(msg),'_blank'))copy('https://wa.me/'+ph+'?text='+encodeURIComponent(msg))},900)}
+
+/* ---------- ALARMS & REMINDERS ---------- */
+let ak='alarm',ac,beepT,audio,cur=null,syncT;
+const NATIVE=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()&&Capacitor.Plugins&&Capacitor.Plugins.LocalNotifications);
+function nextAt(t,d,A){const[h,m]=t.split(':').map(Number);const x=A?new Date():new Date(d+'T00:00:00');x.setHours(h,m,0,0);if(A&&x<=new Date())x.setDate(x.getDate()+1);return x.getTime()}
+function syncNative(){if(!NATIVE)return;clearTimeout(syncT);syncT=setTimeout(async()=>{try{const LN=Capacitor.Plugins.LocalNotifications;await LN.requestPermissions();
+await LN.createChannel({id:'alarm',name:'Alarms',importance:5,vibration:true,visibility:1});await LN.createChannel({id:'reminder',name:'Reminders',importance:4,vibration:true,visibility:1});
+const p=await LN.getPending();if(p.notifications.length)await LN.cancel({notifications:p.notifications.map(x=>({id:x.id}))});
+const list=[];(D?D.alarms:[]).forEach(a=>{if(!a.on)return;const A=(a.k||'alarm')=='alarm',id=parseInt(String(a.id).slice(-9));let sc;
+if(A&&a.r=='d'){const[h,m]=a.t.split(':').map(Number);sc={on:{hour:h,minute:m},allowWhileIdle:true}}else{const at=a.at||nextAt(a.t,a.d,A);if(at<=Date.now())return;sc={at:new Date(at),allowWhileIdle:true}}
+list.push({id,title:(A?'⏰ ':'🔔 ')+a.l,body:a.t,channelId:A?'alarm':'reminder',schedule:sc})});
+if(list.length)await LN.schedule({notifications:list})}catch(e){}},300)}
+function vAlarm(){const A=ak=='alarm',L=D.alarms.filter(a=>(a.k||'alarm')==ak);
+$('#v').innerHTML=`<div class="tabs"><button class="${A?'on':''}" onclick="ak='alarm';vAlarm()">⏰ Alarms</button><button class="${A?'':'on'}" onclick="ak='reminder';vAlarm()">🔔 Reminders</button></div>
+<div class="card"><h2>${A?'New alarm (wake-up)':'New reminder'}</h2><label>${A?'Label':'Reminder note'}</label><input id="al" placeholder="${A?'Wake up / Start trip':'Service due / EMI / Insurance'}">
+<div class="row"><div><label>Time</label><input id="at" type="time" value="${A?'05:00':'09:00'}"></div><div><label>${A?'Repeat':'Date'}</label>${A?'<select id="ar"><option value="d">Every day</option><option value="o">Once</option></select>':`<input id="ad" type="date" value="${today()}">`}</div></div>
+<button class="btn" onclick="addAl()">Add ${A?'alarm':'reminder'}</button>
+<p class="mu">${A?'Rings loudly with your ringtone until dismissed.':'Shows a message with a soft chime. You can snooze 10 minutes.'} Works while the app is open.</p></div>
+<div class="card"><h2>${A?'Your alarms':'Your reminders'}</h2>${L.length?L.map(a=>`<div class="item"><div><b style="font-size:20px">${a.t}</b><div class="mu">${esc(a.l)} · ${A?(a.r=='d'?'every day':'once'):esc(a.d)}</div></div><div class="row" style="flex:none"><button class="btn sm ${a.on?'':'s'}" onclick="tgl('${a.id}')">${a.on?'ON':'OFF'}</button><button class="btn s sm" onclick="delAl('${a.id}')">✕</button></div></div>`).join(''):'<p class="mu">Nothing set.</p>'}</div>`}
+function addAl(){const A=ak=='alarm';if(!$('#at').value)return toast('Pick a time');D.alarms.push({id:Date.now()+'',k:ak,l:$('#al').value||(A?'Alarm':'Reminder'),t:$('#at').value,r:A?$('#ar').value:'o',d:A?'':$('#ad').value,on:true,last:'',at:nextAt($('#at').value,A?'':$('#ad').value,A)});save();vAlarm()}
+function tgl(id){const a=D.alarms.find(x=>x.id==id);a.on=!a.on;save();vAlarm()}
+function delAl(id){D.alarms=D.alarms.filter(x=>x.id!=id);save();vAlarm()}
+function beep(f,len){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(.3,ac.currentTime);o.start();o.stop(ac.currentTime+len)}catch(e){}}
+function ring(a){if(document.getElementById('ring'))return;cur=a;const R=a.k=='reminder',o=document.createElement('div');o.className='ov';o.id='ring';
+o.innerHTML=`<div class="card" style="text-align:center"><div style="font-size:48px">${R?'🔔':'⏰'}</div><h2>${esc(a.l)}</h2><p>${a.t}</p><button class="btn" onclick="stopRing()">${R?'Done':'Dismiss'}</button>${R?'<button class="btn s" onclick="snooze()">Snooze 10 min</button>':''}</div>`;document.body.appendChild(o);
+if(R){beep(660,.3);setTimeout(()=>beep(880,.4),400);try{navigator.vibrate&&navigator.vibrate([300,200,300])}catch(e){}return}
+try{navigator.vibrate&&navigator.vibrate([500,300,500,300,500])}catch(e){}
+if(D.tone){try{audio=new Audio(D.tone);audio.loop=true;audio.play().catch(()=>{})}catch(e){}}else{beep(880,.25);beepT=setInterval(()=>beep(880,.25),600)}}
+function stopRing(){clearInterval(beepT);if(audio){audio.pause();audio=null}const r=document.getElementById('ring');r&&r.remove()}
+function snooze(){const d=new Date(Date.now()+6e5);D.alarms.push({id:Date.now()+'',k:'reminder',l:cur.l,t:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'),r:'o',d:today(),on:true,last:''});save();stopRing();toast('Snoozed 10 min')}
+setInterval(()=>{if(!D||NATIVE)return;const hm=nowHM(),key=today()+hm;
+D.alarms.forEach(a=>{const R=a.k=='reminder';if(a.on&&a.t==hm&&a.last!=key&&(!R||a.d==today())){a.last=key;if(a.r=='o')a.on=false;save();ring(a)}})},1000);
+document.addEventListener('click',()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}},{once:true});
+
+/* ---------- SETTINGS / PROFILE ---------- */
+function vSet(){$('#v').innerHTML=`<div class="card"><h2>Language</h2><div class="tabs"><button class="${lang=='en'?'on':''}" onclick="setLang('en');vSet()">English</button><button class="${lang=='ta'?'on':''}" onclick="setLang('ta');vSet()">தமிழ்</button></div></div>
+<div class="card"><h2>Theme</h2><div class="tabs">${[['auto','Auto'],['light','Light'],['dark','Dark']].map(t=>`<button class="${D.theme==t[0]?'on':''}" onclick="D.theme='${t[0]}';save();applyTheme();vSet()">${t[1]}</button>`).join('')}</div></div>
+<div class="card"><h2>Alarm ringtone</h2><p class="mu">Current: ${esc(D.toneName||'Default beep')}</p><input type="file" id="tf2" accept="audio/*" onchange="pickTone(this)">
+<div class="row"><button class="btn s" onclick="prev()">▶ Test</button><button class="btn s" onclick="D.tone=null;D.toneName='';save();vSet()">Use default</button></div></div>
+<div class="card"><button class="btn d" onclick="logout()">Logout</button></div>`}
+function pickTone(el){const f=el.files[0];if(!f)return;if(f.size>2.5e6)return toast('Choose a tone under 2.5 MB');const r=new FileReader();r.onload=()=>{D.tone=r.result;D.toneName=f.name;save();toast('Ringtone set');vSet()};r.readAsDataURL(f)}
+function prev(){stopRing();if(D.tone){audio=new Audio(D.tone);audio.play();setTimeout(()=>{audio&&audio.pause()},4000)}else{try{ac=ac||new AudioContext();const o=ac.createOscillator();o.connect(ac.destination);o.start();o.stop(ac.currentTime+.4)}catch(e){}}}
+function vProf(){const u=users[sess]||{};$('#v').innerHTML=`<div class="card" style="text-align:center"><div style="font-size:56px">👤</div><h2>${esc(u.name)}</h2><p class="mu">${esc(sess)}</p></div>
+<div class="card"><h2>Login details</h2><div class="item"><span>Username</span><b>${esc(sess)}</b></div><div class="item"><span>Password</span><b id="pp">••••••</b><div class="row" style="flex:none"><button class="btn s sm" onclick="$('#pp').textContent=$('#pp').textContent=='••••••'?'${esc(u.pw).replace(/'/g,'')}':'••••••'">Show</button><button class="btn s sm" onclick="copy(users[sess].pw)">Copy</button></div></div></div>
+<div class="card"><h2>Totals</h2><div class="item"><span>Trips</span><b>${D.trips.length}</b></div><div class="item"><span>Bills</span><b>${D.bills.length}</b></div></div>
+<button class="btn d" onclick="logout()">Logout</button>`}
+
+if(sess&&users[sess]){load();main()}else authView();
+</script></body></html>
